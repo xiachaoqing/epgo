@@ -58,7 +58,7 @@ textarea { width:100%; border:1px solid #e2e4ea; border-radius:8px; padding:10px
 <body>
 
 <div class="header">
-  <h1>👩‍🏫 老师工作台</h1>
+  <h1>👩‍🏫 老师工作台 <span style="font-size:12px;font-weight:400;opacity:.8" onclick="editTeacherName()">✏️改名</span></h1>
   <div class="sub" id="teacherName">加载中...</div>
 </div>
 
@@ -151,6 +151,7 @@ let token = localStorage.getItem('t_token') || '';
 let openid = localStorage.getItem('t_openid') || '';
 let currentBillId = 0;
 let billTabStatus = -1;
+let allStudents = [];
 
 function toast(msg){
   const t = document.getElementById('toast');
@@ -235,6 +236,7 @@ async function loadReminds(){
 async function loadStudents(){
   try {
     const d = await api('/api/teacher/students?');
+    allStudents = d.students;
     const el = document.getElementById('studentList');
     if (!d.students.length) { el.innerHTML = '<div class="empty">还没有学生，点右上角添加</div>'; return; }
     el.innerHTML = d.students.map(s => `
@@ -327,7 +329,17 @@ function openStudentModal(){
 }
 
 function editStudent(id){
-  toast('编辑功能开发中，可先停课再重新添加');
+  const s = allStudents.find(x => x.id === id);
+  if (!s) return;
+  document.getElementById('studentModalTitle').textContent = '编辑学生';
+  document.getElementById('editStudentId').value = id;
+  document.getElementById('fStudentName').value = s.student_name;
+  document.getElementById('fParentName').value = s.parent_name || '';
+  document.getElementById('fParentPhone').value = s.parent_phone || '';
+  document.getElementById('fAmount').value = s.amount;
+  document.getElementById('fBillDay').value = s.bill_day;
+  document.getElementById('fRemark').value = s.remark || '';
+  openModal('studentModal');
 }
 
 async function stopStudent(sid){
@@ -348,15 +360,31 @@ async function saveStudent(){
     remark: document.getElementById('fRemark').value.trim(),
   };
   if (!body.student_name || !body.amount) { toast('姓名和金额必填'); return; }
+  const editId = document.getElementById('editStudentId').value;
   try {
-    await api('/api/teacher/students?', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
-    toast('✅ 学生已添加');
+    if (editId) {
+      await api(`/api/teacher/students/${editId}?`, {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      toast('✅ 学生已更新');
+    } else {
+      await api('/api/teacher/students?', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      toast('✅ 学生已添加');
+    }
     closeModal('studentModal');
     loadAll();
   } catch(e){ toast('保存失败'); }
 }
 
 function openQrModal(){ openModal('qrModal'); }
+
+async function editTeacherName(){
+  const name = prompt('输入你的姓名：');
+  if (!name || !name.trim()) return;
+  try {
+    const d = await api('/api/teacher/me/name?', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: name.trim()})});
+    toast('✅ 名字已更新');
+    loadMe();
+  } catch(e){ toast('修改失败'); }
+}
 
 function uploadQr(input){
   const file = input.files[0];
