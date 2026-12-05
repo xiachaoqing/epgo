@@ -89,7 +89,7 @@ textarea { width:100%; border:1px solid #e2e4ea; border-radius:8px; padding:10px
 
   <!-- 学生管理 -->
   <div class="section">
-    <h2>👧 学生管理 <button class="add-btn" onclick="openStudentModal()">+ 添加学生</button></h2>
+    <h2>👧 学生管理 <span><button class="add-btn" onclick="openBatchModal()" style="margin-right:6px">📋 批量导入</button><button class="add-btn" onclick="openStudentModal()">+ 添加学生</button></span></h2>
     <div id="studentList"><div class="empty">加载中...</div></div>
   </div>
 
@@ -132,6 +132,29 @@ textarea { width:100%; border:1px solid #e2e4ea; border-radius:8px; padding:10px
     <button class="btn primary" onclick="copyBillMessage()">📋 复制收款话术</button>
     <button class="btn green" onclick="markBillPaid()" id="btnPaid">✅ 已收到钱，确认收款</button>
     <button class="btn gray" onclick="closeModal('billModal')">关闭</button>
+  </div>
+</div>
+
+<!-- 批量导入弹窗 -->
+<div class="modal-mask" id="batchModal">
+  <div class="modal">
+    <h3>批量导入学生</h3>
+    <div class="field">
+      <label>每行一个学生，格式：姓名 金额 收款日<br>例：<br>小明 600 5<br>小红 800 10</label>
+      <textarea id="batchText" placeholder="小明 600 5&#10;小红 800 10&#10;小刚 1000 15" style="min-height:120px"></textarea>
+    </div>
+    <div class="field" id="batchResult" style="font-size:13px;color:#16a34a"></div>
+    <button class="btn primary" onclick="batchImport()">导入</button>
+    <button class="btn gray" onclick="closeModal('batchModal')">取消</button>
+  </div>
+</div>
+
+<!-- 学生历史弹窗 -->
+<div class="modal-mask" id="historyModal">
+  <div class="modal">
+    <h3 id="historyTitle">缴费历史</h3>
+    <div id="historyBody"></div>
+    <button class="btn gray" onclick="closeModal('historyModal')">关闭</button>
   </div>
 </div>
 
@@ -271,7 +294,7 @@ async function loadStudents(){
     el.innerHTML = d.students.map(s => `
       <div class="item">
         <div class="row1">
-          <span class="name">${s.student_name}${s.parent_name ? ' <small style="color:#999;font-weight:400">('+s.parent_name+')</small>' : ''}</span>
+          <span class="name" style="cursor:pointer" onclick="showHistory(${s.id})">${s.student_name}${s.parent_name ? ' <small style="color:#999;font-weight:400">('+s.parent_name+')</small>' : ''} 📜</span>
           <span class="amount">¥${s.amount}/月</span>
         </div>
         <div class="row2"><span>每月${s.bill_day}号收款</span><span>下次：${s.next_bill_date}</span></div>
@@ -413,6 +436,55 @@ async function editTeacherName(){
     toast('✅ 名字已更新');
     loadMe();
   } catch(e){ toast('修改失败'); }
+}
+
+function openBatchModal(){
+  document.getElementById('batchText').value = '';
+  document.getElementById('batchResult').textContent = '';
+  openModal('batchModal');
+}
+
+async function batchImport(){
+  const text = document.getElementById('batchText').value.trim();
+  if (!text) { toast('请先粘贴学生信息'); return; }
+  try {
+    const d = await api('/api/teacher/students/batch?', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text})});
+    const el = document.getElementById('batchResult');
+    if (d.code !== 0) { el.textContent = d.detail || '导入失败'; el.style.color = '#dc2626'; return; }
+    el.textContent = d.message;
+    el.style.color = '#16a34a';
+    if (d.failed && d.failed.length) {
+      el.innerHTML += '<br><span style="color:#dc2626;font-size:12px">失败：' + d.failed.join('；') + '</span>';
+    }
+    if (d.added > 0) {
+      setTimeout(() => { closeModal('batchModal'); loadAll(); }, 800);
+    }
+  } catch(e){ toast('导入失败'); }
+}
+
+async function showHistory(sid){
+  try {
+    const d = await api(`/api/teacher/students/${sid}/bills?`);
+    if (d.code !== 0) { toast('加载失败'); return; }
+    const s = d.student;
+    document.getElementById('historyTitle').textContent = `${s.name} · 缴费历史`;
+    const el = document.getElementById('historyBody');
+    if (!d.bills.length) {
+      el.innerHTML = '<div class="empty">还没有收款记录</div>';
+    } else {
+      el.innerHTML = d.bills.map(b => `
+        <div class="item">
+          <div class="row1">
+            <span class="name">${b.period}</span>
+            <span class="amount">¥${b.amount}</span>
+          </div>
+          <div class="row2">
+            ${b.status === 1 ? '<span class="badge ok">已收 ' + b.paid_at + '</span>' : b.status === 0 ? '<span class="badge warn">待收</span>' : b.status === 2 ? '<span class="badge danger">逾期</span>' : '<span class="badge">停收</span>'}
+          </div>
+        </div>`).join('');
+    }
+    openModal('historyModal');
+  } catch(e){ toast('加载失败'); }
 }
 
 function uploadQr(input){
