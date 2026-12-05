@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>课程缴费单 · 英语陪跑GO</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif; background:#f5f6fa; min-height:100vh; }
+.top { background:linear-gradient(135deg,#5b7cfa,#7c5bfa); color:#fff; padding:30px 20px 40px; text-align:center; }
+.top .brand { font-size:14px; opacity:.85; margin-bottom:6px; }
+.top .amount { font-size:44px; font-weight:700; margin:10px 0 4px; }
+.top .amount small { font-size:20px; }
+.top .status { display:inline-block; font-size:12px; padding:3px 12px; border-radius:12px; background:rgba(255,255,255,.2); margin-top:6px; }
+.card { background:#fff; border-radius:14px; margin:-20px 16px 0; padding:20px; box-shadow:0 2px 12px rgba(0,0,0,.06); position:relative; }
+.card .row { display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid #f5f5f5; font-size:15px; }
+.card .row:last-child { border-bottom:none; }
+.card .row .k { color:#999; }
+.card .row .v { font-weight:600; }
+.qr-section { text-align:center; margin:20px 16px; }
+.qr-section h3 { font-size:16px; margin-bottom:12px; color:#333; }
+.qr-section .tip { font-size:13px; color:#f59e0b; margin-bottom:10px; }
+.qr-section img { width:220px; height:220px; border-radius:12px; object-fit:contain; border:1px solid #eee; background:#fff; }
+.qr-section .hint { font-size:12px; color:#999; margin-top:10px; line-height:1.6; }
+.paid-box { text-align:center; margin:20px 16px; }
+.paid-box .paid-icon { font-size:50px; }
+.paid-box .paid-text { font-size:16px; color:#16a34a; margin-top:8px; font-weight:600; }
+.footer { text-align:center; color:#bbb; font-size:12px; padding:24px 0; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand">英语陪跑GO · 课程缴费单</div>
+  <div class="amount" id="billAmount">¥<small>--</small></div>
+  <span class="status" id="billStatus">加载中...</span>
+</div>
+
+<div class="card">
+  <div class="row"><span class="k">学员</span><span class="v" id="stuName">--</span></div>
+  <div class="row"><span class="k">课程周期</span><span class="v" id="stuPeriod">--</span></div>
+  <div class="row"><span class="k">授课老师</span><span class="v" id="tchName">--</span></div>
+</div>
+
+<div class="qr-section" id="qrSection" style="display:none">
+  <h3>扫码缴费</h3>
+  <div class="tip" id="qrTip">⚠️ 老师还没上传收款码</div>
+  <img id="qrImg" alt="收款码">
+  <div class="hint">长按上方二维码 → 识别图中二维码 → 支付<br>缴费后老师会收到到账通知并确认</div>
+</div>
+
+<div class="paid-box" id="paidBox" style="display:none">
+  <div class="paid-icon">✅</div>
+  <div class="paid-text">本期学费已缴清</div>
+</div>
+
+<div class="footer">英语陪跑GO · 让英语学习更简单</div>
+
+<script>
+const API = 'https://wechat.xiachaoqing.com';
+const APPID = 'wx10b4ccec486e7961';
+
+// 从URL取收款单号（可能在no参数或state里）
+function getBillNo(){
+  const p = new URLSearchParams(location.search);
+  if (p.get('no')) return p.get('no');
+  if (p.get('state')) {
+    const sp = new URLSearchParams('x=' + decodeURIComponent(p.get('state')));
+    if (sp.get('x')) return sp.get('x');
+  }
+  return '';
+}
+const BILL_NO = getBillNo();
+
+// ── 静默OAuth：采集家长openid ──
+async function silentOAuth(){
+  // 已有code → 换openid
+  const p = new URLSearchParams(location.search);
+  const code = p.get('code');
+  if (code) {
+    try {
+      const r = await fetch(`${API}/api/jzt/auth/openid?code=${code}`);
+      const d = await r.json();
+      if (d.openid && BILL_NO) {
+        fetch(`${API}/api/teacher/bill/${BILL_NO}/viewed`, {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({openid: d.openid})
+        });
+      }
+    } catch(e){}
+    // 清理URL
+    const clean = location.pathname + '?no=' + BILL_NO;
+    history.replaceState({}, '', clean);
+    return;
+  }
+  // 没code → 去OAuth（state带账单号）
+  if (BILL_NO) {
+    const cb = encodeURIComponent(location.origin + location.pathname + '?no=' + BILL_NO);
+    location.replace(`https://open.weixin.qq.com/connect/oauth2/authorize?appid=${APPID}&redirect_uri=${cb}&response_type=code&scope=snsapi_base&state=${BILL_NO}#wechat_redirect`);
+  }
+}
+
+// ── 加载账单 ──
+async function loadBill(){
+  if (!BILL_NO) {
+    document.getElementById('billStatus').textContent = '收款单不存在';
+    return;
+  }
+  try {
+    const r = await fetch(`${API}/api/teacher/bill/${BILL_NO}`);
+    const d = await r.json();
+    if (d.code !== 0) {
+      document.getElementById('billStatus').textContent = '收款单不存在或已失效';
+      return;
+    }
+    const b = d.bill;
+    document.getElementById('billAmount').innerHTML = `¥<small>${b.amount.toFixed(0)}</small>`;
+    document.getElementById('billStatus').textContent = b.status_text;
+    document.getElementById('stuName').textContent = b.student_name;
+    document.getElementById('stuPeriod').textContent = b.period;
+    document.getElementById('tchName').textContent = b.teacher_name;
+
+    if (b.status === 1) {
+      document.getElementById('paidBox').style.display = 'block';
+    } else if (b.qr_image) {
+      document.getElementById('qrSection').style.display = 'block';
+      document.getElementById('qrImg').src = b.qr_image;
+      document.getElementById('qrTip').style.display = 'none';
+    } else {
+      document.getElementById('qrSection').style.display = 'block';
+    }
+  } catch(e){
+    document.getElementById('billStatus').textContent = '网络错误，请重试';
+  }
+}
+
+silentOAuth();
+loadBill();
+</script>
+</body>
+</html>
