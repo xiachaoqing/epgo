@@ -69,6 +69,12 @@ textarea { width:100%; border:1px solid #e2e4ea; border-radius:8px; padding:10px
     <div class="card red"><div class="num" id="overdueAmt">¥0</div><div class="lbl">逾期</div></div>
   </div>
 
+  <!-- 管理员总览 -->
+  <div class="section" id="adminSection" style="display:none">
+    <h2>👑 管理员总览（全部老师）</h2>
+    <div id="adminList"><div class="empty">加载中...</div></div>
+  </div>
+
   <!-- 今日提醒 -->
   <div class="section">
     <h2>📋 该收款了 <span id="remindCount" style="font-size:13px;color:#999"></span></h2>
@@ -198,6 +204,29 @@ async function loadMe(){
     const d = await api('/api/teacher/me?');
     document.getElementById('teacherName').textContent = `${d.teacher.name} · ${d.student_count}个学生`;
     if (d.teacher.qr_image) renderQr(d.teacher.qr_image);
+    if (d.teacher.role === 9) {
+      document.getElementById('adminSection').style.display = 'block';
+      loadAdminOverview();
+    }
+  } catch(e){}
+}
+
+async function loadAdminOverview(){
+  try {
+    const d = await api('/api/teacher/admin/overview?');
+    const el = document.getElementById('adminList');
+    if (!d.teachers || !d.teachers.length) { el.innerHTML = '<div class="empty">暂无老师</div>'; return; }
+    el.innerHTML = d.teachers.map(t => `
+      <div class="item">
+        <div class="row1">
+          <span class="name">${t.name || '未命名'} <small style="color:#999;font-weight:400">${t.student_count}个学生</small></span>
+          <span class="amount">已收¥${t.total_paid.toFixed(0)}</span>
+        </div>
+        <div class="row2">
+          <span class="badge warn">待收¥${t.pending.toFixed(0)}</span>
+          <span class="badge danger">逾期¥${t.overdue.toFixed(0)}</span>
+        </div>
+      </div>`).join('');
   } catch(e){}
 }
 
