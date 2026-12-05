@@ -302,6 +302,7 @@ async function loadStudents(){
           <button class="btn primary" onclick="genBill(${s.id})">收款单</button>
           <button class="btn gray" onclick="editStudent(${s.id})">编辑</button>
           <button class="btn gray" onclick="stopStudent(${s.id})">停课</button>
+          <button class="btn gray" style="color:#dc2626" onclick="delStudent(${s.id})">删除</button>
         </div>
       </div>`).join('');
   } catch(e){}
@@ -322,7 +323,7 @@ async function loadBills(){
           ${b.status === 1 ? '<span class="badge ok">已收</span>' : b.status === 0 ? '<span class="badge warn">待收</span>' : '<span class="badge danger">逾期</span>'}
           <span>${b.created_at}</span>
         </div>
-        ${b.status === 0 ? `<div class="actions"><button class="btn green" onclick="confirmPaid(${b.id})">✅ 确认已收款</button></div>` : ''}
+        ${b.status === 0 ? `<div class="actions"><button class="btn green" onclick="confirmPaid(${b.id})">✅ 确认已收款</button><button class="btn gray" style="color:#dc2626" onclick="cancelBill(${b.id})">作废</button></div>` : ''}
       </div>`).join('');
   } catch(e){}
 }
@@ -400,6 +401,23 @@ async function stopStudent(sid){
     await api(`/api/teacher/students/${sid}/stop?`, {method:'POST'});
     toast('已停课'); loadAll();
   } catch(e){ toast('操作失败'); }
+}
+
+async function delStudent(sid){
+  if (!confirm('⚠️ 彻底删除该学生？所有收款记录也会删除！')) return;
+  if (!confirm('⚠️ 再次确认：删除后不可恢复')) return;
+  try {
+    await api(`/api/teacher/students/${sid}?`, {method:'DELETE'});
+    toast('✅ 已删除'); loadAll();
+  } catch(e){ toast('删除失败'); }
+}
+
+async function cancelBill(bid){
+  if (!confirm('作废这张收款单？')) return;
+  try {
+    await api(`/api/teacher/bills/${bid}/cancel?`, {method:'POST'});
+    toast('✅ 已作废'); loadBills();
+  } catch(e){ toast('作废失败'); }
 }
 
 async function saveStudent(){
