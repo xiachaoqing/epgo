@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>老师工作台 · 英语陪跑GO</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif; background:#f5f6fa; color:#222; }
+.container { max-width:560px; margin:0 auto; padding:0 16px 80px; }
+.header { background:linear-gradient(135deg,#5b7cfa,#7c5bfa); color:#fff; padding:24px 16px 32px; }
+.header h1 { font-size:20px; font-weight:600; margin-bottom:4px; }
+.header .sub { font-size:13px; opacity:.85; }
+.cards { display:flex; gap:10px; margin-top:-20px; }
+.card { flex:1; background:#fff; border-radius:12px; padding:14px; box-shadow:0 2px 8px rgba(0,0,0,.06); text-align:center; }
+.card .num { font-size:20px; font-weight:700; }
+.card .lbl { font-size:12px; color:#999; margin-top:4px; }
+.card.green .num { color:#16a34a; }
+.card.orange .num { color:#f59e0b; }
+.card.red .num { color:#dc2626; }
+.section { background:#fff; border-radius:12px; padding:16px; margin-top:14px; box-shadow:0 1px 4px rgba(0,0,0,.04); }
+.section h2 { font-size:16px; font-weight:600; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; }
+.section h2 .add-btn { font-size:13px; color:#5b7cfa; font-weight:500; background:none; border:1px solid #5b7cfa; border-radius:14px; padding:4px 12px; }
+.item { padding:10px 0; border-bottom:1px solid #f0f0f0; }
+.item:last-child { border-bottom:none; }
+.item .row1 { display:flex; justify-content:space-between; align-items:center; }
+.item .name { font-size:15px; font-weight:600; }
+.item .amount { font-size:15px; font-weight:700; color:#5b7cfa; }
+.item .row2 { font-size:12px; color:#999; margin-top:4px; display:flex; align-items:center; gap:8px; }
+.badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:8px; }
+.badge.warn { background:#fef3c7; color:#b45309; }
+.badge.danger { background:#fee2e2; color:#b91c1c; }
+.badge.ok { background:#dcfce7; color:#15803d; }
+.btn { border:none; border-radius:8px; padding:8px 14px; font-size:13px; cursor:pointer; }
+.btn.primary { background:#5b7cfa; color:#fff; }
+.btn.green { background:#16a34a; color:#fff; }
+.btn.gray { background:#f1f2f6; color:#666; }
+.item .actions { display:flex; gap:6px; margin-top:8px; }
+.empty { text-align:center; color:#bbb; padding:24px 0; font-size:13px; }
+.modal-mask { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-end; justify-content:center; z-index:99; }
+.modal-mask.show { display:flex; }
+.modal { background:#fff; width:100%; max-width:560px; border-radius:16px 16px 0 0; padding:20px 16px 30px; max-height:85vh; overflow-y:auto; }
+.modal h3 { font-size:17px; margin-bottom:16px; }
+.field { margin-bottom:14px; }
+.field label { display:block; font-size:13px; color:#666; margin-bottom:6px; }
+.field input { width:100%; border:1px solid #e2e4ea; border-radius:8px; padding:10px 12px; font-size:15px; }
+.modal .btn { width:100%; padding:12px; font-size:15px; margin-top:6px; }
+.toast { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(0,0,0,.75); color:#fff; padding:12px 24px; border-radius:8px; font-size:14px; z-index:999; display:none; }
+.tabs { display:flex; gap:0; border-bottom:1px solid #eee; margin-bottom:12px; }
+.tab { flex:1; text-align:center; padding:10px; font-size:14px; color:#999; cursor:pointer; }
+.tab.on { color:#5b7cfa; font-weight:600; border-bottom:2px solid #5b7cfa; }
+.qr-box { text-align:center; padding:8px 0; }
+.qr-box img { width:140px; height:140px; border-radius:8px; object-fit:contain; border:1px solid #eee; }
+.qr-box p { font-size:12px; color:#999; margin-top:8px; }
+textarea { width:100%; border:1px solid #e2e4ea; border-radius:8px; padding:10px; font-size:14px; min-height:90px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>👩‍🏫 老师工作台</h1>
+  <div class="sub" id="teacherName">加载中...</div>
+</div>
+
+<div class="container">
+  <div class="cards">
+    <div class="card green"><div class="num" id="monthIncome">¥0</div><div class="lbl">本月已收</div></div>
+    <div class="card orange"><div class="num" id="pendingAmt">¥0</div><div class="lbl">待收</div></div>
+    <div class="card red"><div class="num" id="overdueAmt">¥0</div><div class="lbl">逾期</div></div>
+  </div>
+
+  <!-- 今日提醒 -->
+  <div class="section">
+    <h2>📋 该收款了 <span id="remindCount" style="font-size:13px;color:#999"></span></h2>
+    <div id="remindList"><div class="empty">加载中...</div></div>
+  </div>
+
+  <!-- 收款码 -->
+  <div class="section">
+    <h2>💳 我的收款码 <button class="add-btn" onclick="openQrModal()">上传/更换</button></h2>
+    <div class="qr-box" id="qrBox"><div class="empty">还没有上传收款码</div></div>
+  </div>
+
+  <!-- 学生管理 -->
+  <div class="section">
+    <h2>👧 学生管理 <button class="add-btn" onclick="openStudentModal()">+ 添加学生</button></h2>
+    <div id="studentList"><div class="empty">加载中...</div></div>
+  </div>
+
+  <!-- 收款记录 -->
+  <div class="section">
+    <h2>💰 收款记录</h2>
+    <div class="tabs">
+      <div class="tab on" onclick="switchBillTab(this,-1)">全部</div>
+      <div class="tab" onclick="switchBillTab(this,0)">待收</div>
+      <div class="tab" onclick="switchBillTab(this,1)">已收</div>
+    </div>
+    <div id="billList"><div class="empty">加载中...</div></div>
+  </div>
+</div>
+
+<!-- 添加学生弹窗 -->
+<div class="modal-mask" id="studentModal">
+  <div class="modal">
+    <h3 id="studentModalTitle">添加学生</h3>
+    <input type="hidden" id="editStudentId">
+    <div class="field"><label>学生姓名 *</label><input id="fStudentName" placeholder="如：小明"></div>
+    <div class="field"><label>家长称呼</label><input id="fParentName" placeholder="如：小明妈妈"></div>
+    <div class="field"><label>家长手机号</label><input id="fParentPhone" type="tel" placeholder="选填"></div>
+    <div class="field"><label>每期金额（元）*</label><input id="fAmount" type="number" placeholder="如：600"></div>
+    <div class="field"><label>每月收款日（1-28号）*</label><input id="fBillDay" type="number" placeholder="如：5"></div>
+    <div class="field"><label>备注</label><input id="fRemark" placeholder="如：每周二四晚上课"></div>
+    <button class="btn primary" onclick="saveStudent()">保存</button>
+    <button class="btn gray" onclick="closeModal('studentModal')">取消</button>
+  </div>
+</div>
+
+<!-- 收款消息弹窗 -->
+<div class="modal-mask" id="billModal">
+  <div class="modal">
+    <h3>收款通知（转发给家长）</h3>
+    <div class="field"><label>长按复制这段话发给家长：</label>
+      <textarea id="billMessage" readonly></textarea>
+    </div>
+    <div class="qr-box" id="billQrBox"></div>
+    <button class="btn primary" onclick="copyBillMessage()">📋 复制收款话术</button>
+    <button class="btn green" onclick="markBillPaid()" id="btnPaid">✅ 已收到钱，确认收款</button>
+    <button class="btn gray" onclick="closeModal('billModal')">关闭</button>
+  </div>
+</div>
+
+<!-- 上传收款码弹窗 -->
+<div class="modal-mask" id="qrModal">
+  <div class="modal">
+    <h3>上传微信收款码</h3>
+    <div class="field"><label>选择你的微信收款码图片（长按保存→相册选择）</label>
+      <input type="file" accept="image/*" id="qrFile" onchange="uploadQr(this)">
+    </div>
+    <button class="btn gray" onclick="closeModal('qrModal')">取消</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'https://wechat.xiachaoqing.com';
+const APPID = 'wx10b4ccec486e7961';
+const PAGE_URL = 'https://go.xiachaoqing.com/epgo/teacher/';
+
+let token = localStorage.getItem('t_token') || '';
+let openid = localStorage.getItem('t_openid') || '';
+let currentBillId = 0;
+let billTabStatus = -1;
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  setTimeout(()=>t.style.display='none', 1800);
+}
+
+// ── 登录（OAuth静默）──
+function initLogin(){
+  if (token && openid) { loadAll(); return; }
+  // 检查URL hash里的回调
+  const hash = location.hash || '';
+  if (hash.includes('token=')) {
+    const p = new URLSearchParams(hash.replace('#',''));
+    token = p.get('token'); openid = p.get('openid');
+    localStorage.setItem('t_token', token);
+    localStorage.setItem('t_openid', openid);
+    history.replaceState({}, '', location.pathname);
+    loadAll(); return;
+  }
+  // 没登录 → OAuth
+  const cb = encodeURIComponent('https://wechat.xiachaoqing.com/api/teacher/oauth/callback');
+  location.replace(`https://open.weixin.qq.com/connect/oauth2/authorize?appid=${APPID}&redirect_uri=${cb}&response_type=code&scope=snsapi_base&state=teacher#wechat_redirect`);
+}
+
+// ── 数据加载 ──
+async function api(path, opts={}){
+  const res = await fetch(`${API}${path}&openid=${openid}&token=${token}`, opts);
+  const data = await res.json();
+  if (res.status === 401) {
+    localStorage.removeItem('t_token');
+    location.reload();
+    throw new Error('unauthorized');
+  }
+  return data;
+}
+
+async function loadAll(){
+  loadMe(); loadSummary(); loadReminds(); loadStudents(); loadBills();
+}
+
+async function loadMe(){
+  try {
+    const d = await api('/api/teacher/me?');
+    document.getElementById('teacherName').textContent = `${d.teacher.name} · ${d.student_count}个学生`;
+    if (d.teacher.qr_image) renderQr(d.teacher.qr_image);
+  } catch(e){}
+}
+
+async function loadSummary(){
+  try {
+    const d = await api('/api/teacher/summary?');
+    document.getElementById('monthIncome').textContent = '¥' + (d.month_paid||0).toFixed(0);
+    document.getElementById('pendingAmt').textContent = '¥' + (d.pending||0).toFixed(0);
+    document.getElementById('overdueAmt').textContent = '¥' + (d.overdue||0).toFixed(0);
+  } catch(e){}
+}
+
+async function loadReminds(){
+  try {
+    const d = await api('/api/teacher/remind-list?');
+    const el = document.getElementById('remindList');
+    document.getElementById('remindCount').textContent = d.count ? `共${d.count}人` : '✅ 都收齐啦';
+    if (!d.reminders.length) { el.innerHTML = '<div class="empty">最近没有需要收款的 💪</div>'; return; }
+    el.innerHTML = d.reminders.map(r => `
+      <div class="item">
+        <div class="row1">
+          <span class="name">${r.student_name}</span>
+          <span class="amount">¥${r.amount}</span>
+        </div>
+        <div class="row2">
+          ${r.days < 0 ? `<span class="badge danger">逾期${-r.days}天</span>` : r.days === 0 ? '<span class="badge danger">今天到期</span>' : `<span class="badge warn">${r.days}天后到期</span>`}
+          <span>${r.period}</span>
+        </div>
+        <div class="actions">
+          <button class="btn primary" onclick="genBill(${r.student_id})">生成收款单</button>
+        </div>
+      </div>`).join('');
+  } catch(e){}
+}
+
+async function loadStudents(){
+  try {
+    const d = await api('/api/teacher/students?');
+    const el = document.getElementById('studentList');
+    if (!d.students.length) { el.innerHTML = '<div class="empty">还没有学生，点右上角添加</div>'; return; }
+    el.innerHTML = d.students.map(s => `
+      <div class="item">
+        <div class="row1">
+          <span class="name">${s.student_name}${s.parent_name ? ' <small style="color:#999;font-weight:400">('+s.parent_name+')</small>' : ''}</span>
+          <span class="amount">¥${s.amount}/月</span>
+        </div>
+        <div class="row2"><span>每月${s.bill_day}号收款</span><span>下次：${s.next_bill_date}</span></div>
+        <div class="actions">
+          <button class="btn primary" onclick="genBill(${s.id})">收款单</button>
+          <button class="btn gray" onclick="editStudent(${s.id})">编辑</button>
+          <button class="btn gray" onclick="stopStudent(${s.id})">停课</button>
+        </div>
+      </div>`).join('');
+  } catch(e){}
+}
+
+async function loadBills(){
+  try {
+    const d = await api(`/api/teacher/bills?status=${billTabStatus}&`);
+    const el = document.getElementById('billList');
+    if (!d.bills.length) { el.innerHTML = '<div class="empty">暂无记录</div>'; return; }
+    el.innerHTML = d.bills.map(b => `
+      <div class="item">
+        <div class="row1">
+          <span class="name">${b.student_name} · ${b.period}</span>
+          <span class="amount">¥${b.amount}</span>
+        </div>
+        <div class="row2">
+          ${b.status === 1 ? '<span class="badge ok">已收</span>' : b.status === 0 ? '<span class="badge warn">待收</span>' : '<span class="badge danger">逾期</span>'}
+          <span>${b.created_at}</span>
+        </div>
+        ${b.status === 0 ? `<div class="actions"><button class="btn green" onclick="confirmPaid(${b.id})">✅ 确认已收款</button></div>` : ''}
+      </div>`).join('');
+  } catch(e){}
+}
+
+// ── 操作 ──
+function switchBillTab(el, st){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  el.classList.add('on');
+  billTabStatus = st;
+  loadBills();
+}
+
+async function genBill(sid){
+  try {
+    const d = await api(`/api/teacher/students/${sid}/bill?`);
+    if (d.code !== 0) { toast(d.message || '生成失败'); return; }
+    currentBillId = d.bill.id;
+    document.getElementById('billMessage').value = d.message;
+    const qbox = document.getElementById('billQrBox');
+    if (d.qr_image) {
+      qbox.innerHTML = `<img src="${d.qr_image}" onerror="this.style.display='none'"><p>保存收款码图片，连同话术一起发给家长</p>`;
+    } else {
+      qbox.innerHTML = '<p style="color:#f59e0b">⚠️ 还没上传收款码，先去"我的收款码"上传</p>';
+    }
+    const btnPaid = document.getElementById('btnPaid');
+    btnPaid.style.display = 'block';
+    openModal('billModal');
+  } catch(e){ toast('生成失败'); }
+}
+
+function copyBillMessage(){
+  const msg = document.getElementById('billMessage').value;
+  navigator.clipboard.writeText(msg).then(()=>toast('✅ 已复制，去微信粘贴发给家长'));
+}
+
+function confirmPaid(bid){
+  currentBillId = bid;
+  if (confirm('确认家长已付款吗？')) markBillPaid();
+}
+
+async function markBillPaid(){
+  if (!currentBillId) return;
+  try {
+    const d = await api(`/api/teacher/bills/${currentBillId}/paid?`, {method:'POST'});
+    toast('✅ 已确认收款');
+    closeModal('billModal');
+    loadAll();
+  } catch(e){ toast('操作失败'); }
+}
+
+function openStudentModal(){
+  document.getElementById('studentModalTitle').textContent = '添加学生';
+  document.getElementById('editStudentId').value = '';
+  ['fStudentName','fParentName','fParentPhone','fAmount','fBillDay','fRemark'].forEach(id=>document.getElementById(id).value='');
+  openModal('studentModal');
+}
+
+function editStudent(id){
+  toast('编辑功能开发中，可先停课再重新添加');
+}
+
+async function stopStudent(sid){
+  if (!confirm('确认停课？该生待收账单会一并停收')) return;
+  try {
+    await api(`/api/teacher/students/${sid}/stop?`, {method:'POST'});
+    toast('已停课'); loadAll();
+  } catch(e){ toast('操作失败'); }
+}
+
+async function saveStudent(){
+  const body = {
+    student_name: document.getElementById('fStudentName').value.trim(),
+    parent_name: document.getElementById('fParentName').value.trim(),
+    parent_phone: document.getElementById('fParentPhone').value.trim(),
+    amount: parseFloat(document.getElementById('fAmount').value),
+    bill_day: parseInt(document.getElementById('fBillDay').value) || 1,
+    remark: document.getElementById('fRemark').value.trim(),
+  };
+  if (!body.student_name || !body.amount) { toast('姓名和金额必填'); return; }
+  try {
+    await api('/api/teacher/students?', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    toast('✅ 学生已添加');
+    closeModal('studentModal');
+    loadAll();
+  } catch(e){ toast('保存失败'); }
+}
+
+function openQrModal(){ openModal('qrModal'); }
+
+function uploadQr(input){
+  const file = input.files[0];
+  if (!file) return;
+  if (file.size > 2*1024*1024) { toast('图片不能超过2MB'); return; }
+  const reader = new FileReader();
+  reader.onload = async e => {
+    try {
+      const d = await api('/api/teacher/me/qr?', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({image_base64: e.target.result})
+      });
+      toast('✅ 收款码已保存');
+      closeModal('qrModal');
+      renderQr(d.qr_image);
+    } catch(err){ toast('上传失败'); }
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderQr(url){
+  document.getElementById('qrBox').innerHTML = `<img src="${url}"><p>收款时保存此码发给家长</p>`;
+}
+
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+
+initLogin();
+</script>
+</body>
+</html>
