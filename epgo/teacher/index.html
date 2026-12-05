@@ -95,11 +95,16 @@ textarea { width:100%; border:1px solid #e2e4ea; border-radius:8px; padding:10px
 
   <!-- 收款记录 -->
   <div class="section">
-    <h2>💰 收款记录</h2>
+    <h2>💰 收款记录 <button class="add-btn" onclick="exportMonthly()">📥 导出月报</button></h2>
     <div class="tabs">
       <div class="tab on" onclick="switchBillTab(this,-1)">全部</div>
       <div class="tab" onclick="switchBillTab(this,0)">待收</div>
       <div class="tab" onclick="switchBillTab(this,1)">已收</div>
+    </div>
+    <div style="margin-bottom:8px">
+      <select id="billStudentFilter" onchange="loadBills()" style="width:100%;border:1px solid #e2e4ea;border-radius:8px;padding:8px;font-size:13px;color:#666">
+        <option value="">全部学生</option>
+      </select>
     </div>
     <div id="billList"><div class="empty">加载中...</div></div>
   </div>
@@ -248,9 +253,18 @@ async function loadAdminOverview(){
         <div class="row2">
           <span class="badge warn">待收¥${t.pending.toFixed(0)}</span>
           <span class="badge danger">逾期¥${t.overdue.toFixed(0)}</span>
+          <button class="btn gray" style="padding:2px 8px;font-size:11px;margin-left:8px" onclick="toggleTeacher(${t.id},0)">停用</button>
         </div>
       </div>`).join('');
   } catch(e){}
+}
+
+async function toggleTeacher(tid, status){
+  if (!confirm(status === 0 ? '停用该老师？停用后无法登录' : '启用该老师？')) return;
+  try {
+    await api(`/api/teacher/admin/teacher/${tid}?`, {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({status})});
+    toast('已更新'); loadAdminOverview();
+  } catch(e){ toast('操作失败'); }
 }
 
 async function loadSummary(){
@@ -289,6 +303,11 @@ async function loadStudents(){
   try {
     const d = await api('/api/teacher/students?');
     allStudents = d.students;
+    // 填充账单筛选下拉
+    const sel = document.getElementById('billStudentFilter');
+    const curVal = sel.value;
+    sel.innerHTML = '<option value="">全部学生</option>' + d.students.map(s => `<option value="${s.id}">${s.student_name}</option>`).join('');
+    sel.value = curVal;
     const el = document.getElementById('studentList');
     if (!d.students.length) { el.innerHTML = '<div class="empty">还没有学生，点右上角添加</div>'; return; }
     el.innerHTML = d.students.map(s => `
@@ -310,7 +329,8 @@ async function loadStudents(){
 
 async function loadBills(){
   try {
-    const d = await api(`/api/teacher/bills?status=${billTabStatus}&`);
+    const sid = document.getElementById('billStudentFilter').value;
+    const d = await api(`/api/teacher/bills?status=${billTabStatus}${sid ? '&sid=' + sid : ''}&`);
     const el = document.getElementById('billList');
     if (!d.bills.length) { el.innerHTML = '<div class="empty">暂无记录</div>'; return; }
     el.innerHTML = d.bills.map(b => `
@@ -445,6 +465,22 @@ async function saveStudent(){
 }
 
 function openQrModal(){ openModal('qrModal'); }
+
+async function exportMonthly(){
+  try {
+    const month = prompt('导出哪个月的账单？格式 YYYY-MM（如 2026-12），留空=当月');
+    if (month === null) return;
+    const d = await api(`/api/teacher/export/monthly?month=${encodeURIComponent(month || '')}&`);
+    if (d.code !== 0) { toast('导出失败'); return; }
+    // 生成CSV文件下载
+    const blob = new Blob(['\ufeff' + d.csv], {type: 'text/csv;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `月账单_${d.month}.csv`;
+    a.click();
+    toast(`✅ 已导出 ${d.month}（已收${d.total_paid.toFixed(0)}元）`);
+  } catch(e){ toast('导出失败'); }
+}
 
 async function editTeacherName(){
   const name = prompt('输入你的姓名：');
