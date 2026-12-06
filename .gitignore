@@ -98,3 +98,7 @@ scripts/ssh_restart.py
 scripts/upload_cropped_to_cos.py
 scripts/upload_doc_to_cos.py
 scripts/upload_tongbu.py
+
+# 大视频不进git（超100MB），留服务器本地
+epgo/media/英语陪跑go.mp4
+epgo/media/英语陪跑go快速上手使用指南.mp4
